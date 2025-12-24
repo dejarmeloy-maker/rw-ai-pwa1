@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>RW AI Mobile ML (Smart)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{margin:0;background:#0b0b0b;color:#eee;font-family:Arial}
+h2{text-align:center;margin:10px}
+.panel{padding:10px}
+.bigBtn{width:48%;height:80px;font-size:36px;font-weight:bold;border-radius:14px;border:none}
+.midBtn{width:48%;height:55px;font-size:20px;border-radius:12px;border:none}
+.green{background:#0a8f08;color:#fff}
+.red{background:#b00020;color:#fff}
+.gray{background:#333;color:#eee}
+#analyzeBtn{width:100%;height:70px;font-size:28px;font-weight:bold;border-radius:14px}
+textarea{width:100%;height:70px;font-size:18px;background:#111;color:#eee;border-radius:10px;border:1px solid #333}
+.stat{font-family:monospace;margin:4px 0}
+.bottomBar{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #333;padding:10px;display:flex;justify-content:space-between}
+button{touch-action:manipulation}
+</style>
+</head>
+<body>
+
+<h2>RW AI Mobile ML</h2>
+
+<div class="panel">
+<button id="btnR" class="bigBtn green">R</button>
+<button id="btnW" class="bigBtn red">W</button>
+</div>
+
+<div class="panel">
+<textarea id="seqBox" placeholder="Paste RW history"></textarea>
+<button id="btnPaste" class="gray midBtn" style="width:100%">Paste & Analyze</button>
+</div>
+
+<div class="panel">
+<button id="btnUndo" class="gray midBtn">UNDO</button>
+<button id="btnReset" class="gray midBtn">RESET</button>
+</div>
+
+<button id="analyzeBtn" class="gray">ANALYZE</button>
+
+<div class="panel">
+<div class="stat" id="stats"></div>
+<div class="stat" id="pattern"></div>
+<div class="stat" id="bet"></div>
+</div>
+
+<div style="height:140px"></div>
+
+<div class="bottomBar">
+<button id="btnWin" class="bigBtn green">WIN</button>
+<button id="btnLoss" class="bigBtn red">LOSS</button>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- STATE ---------- */
+let seq=[], wins=0, losses=0;
+
+/* ---------- CORE ---------- */
+function add(c){ seq.push(c); update(); }
+function paste(){
+ seq=document.getElementById("seqBox").value.toUpperCase().replace(/[^RW]/g,"").split("");
+ update();
+}
+function undo(){ if(seq.length) seq.pop(); update(); }
+function resetAll(){ seq=[];wins=0;losses=0; update(true); }
+function win(){ wins++; analyze(); }
+function loss(){ losses++; analyze(); }
+
+/* ---------- AI ENGINE ---------- */
+function patternPredictFull(seq){
+ let score={R:0,W:0}, details=[];
+ for(let len=2;len<seq.length;len++){
+  let pat=seq.slice(-len).join("");
+  let seen=0,next={R:0,W:0};
+  for(let i=0;i<=seq.length-len-1;i++){
+   if(seq.slice(i,i+len).join("")===pat){
+    seen++; next[seq[i+len]]++;
+   }
+  }
+  if(seen){
+   let w=len*Math.log(seen+1);
+   score.R+=(next.R/seen)*w;
+   score.W+=(next.W/seen)*w;
+   details.push({pat,next,w});
+  }
+ }
+ let total=score.R+score.W;
+ if(!total) return null;
+ details.sort((a,b)=>b.w-a.w);
+ return{
+  pick:score.R>=score.W?"R":"W",
+  prob:Math.round(Math.max(score.R,score.W)/total*100),
+  details:details.slice(0,5)
+ };
+}
+
+/* ---------- ANALYSIS ---------- */
+function analyze(){
+ if(seq.length<2) return;
+ let r=seq.filter(x=>x==="R").length;
+ let w=seq.length-r;
+ let base=r>=w?"R":"W";
+ let ai=patternPredictFull(seq);
+ let pick=ai?ai.pick:base;
+ let prob=ai?ai.prob:50;
+ if(losses>wins) pick=pick==="R"?"W":"R";
+
+ let btn=document.getElementById("analyzeBtn");
+ btn.textContent=`SUGGEST: ${pick} (${prob}%)`;
+ btn.className=pick==="R"?"green":"red";
+
+ document.getElementById("stats").innerHTML=
+  `Seq:${seq.length} | R:${r} W:${w}<br>Wins:${wins} Losses:${losses}`;
+
+ document.getElementById("pattern").innerHTML=
+  ai?"Top Patterns:<br>"+ai.details.map(p=>
+   `${p.pat} → R:${p.next.R} W:${p.next.W}`).join("<br>")
+  :"Pattern: none";
+
+ document.getElementById("bet").textContent=
+  `Bet: ${prob>=75?4:prob>=65?3:prob>=55?2:1}x`;
+}
+
+/* ---------- UPDATE ---------- */
+function update(clear){
+ document.getElementById("seqBox").value=seq.join("");
+ if(clear){
+  document.getElementById("stats").textContent="";
+  document.getElementById("pattern").textContent="";
+  document.getElementById("bet").textContent="";
+  document.getElementById("analyzeBtn").textContent="ANALYZE";
+ }
+ analyze();
+}
+
+/* ---------- SAFE BINDING ---------- */
+document.addEventListener("DOMContentLoaded",()=>{
+ document.getElementById("btnR").addEventListener("click",()=>add("R"));
+ document.getElementById("btnW").addEventListener("click",()=>add("W"));
+ document.getElementById("btnPaste").addEventListener("click",paste);
+ document.getElementById("btnUndo").addEventListener("click",undo);
+ document.getElementById("btnReset").addEventListener("click",resetAll);
+ document.getElementById("btnWin").addEventListener("click",win);
+ document.getElementById("btnLoss").addEventListener("click",loss);
+ document.getElementById("analyzeBtn").addEventListener("click",analyze);
+});
+
+})();
+</script>
+</body>
+</html>
